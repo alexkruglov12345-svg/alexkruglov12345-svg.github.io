@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cookie AI 🍪</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #e9e9e9;
+      color: #202020;
+      font-family: "Segoe UI", Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+    }
+    .chat {
+      width: min(760px, 100%);
+      min-height: 100vh;
+      background: #fff;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      box-shadow: 0 0 24px rgba(0, 0, 0, .08);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      padding: 18px 22px;
+      border-bottom: 1px solid #e6e6e6;
+      font-weight: 650;
+      font-size: 18px;
+    }
+    header span { margin-right: 8px; }
+    .header-spacer { flex: 1; }
+    .voice-controls { display: flex; gap: 7px; }
+    .voice-control {
+      width: 36px;
+      height: 36px;
+      border: 1px solid #dedede;
+      border-radius: 10px;
+      background: #f5f5f5;
+      color: #333;
+      font-size: 16px;
+    }
+    .voice-control.active { background: #f4b65d; border-color: #e9a23b; }
+    #messages {
+      padding: 28px 24px;
+      overflow-y: auto;
+    }
+    .message {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+      line-height: 1.55;
+    }
+    .message.user { justify-content: flex-end; }
+    .avatar {
+      flex: 0 0 34px;
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: #f3f3f3;
+      font-size: 12px;
+    }
+    .bubble {
+      max-width: 82%;
+      padding: 12px 15px;
+      border-radius: 5px 16px 16px 16px;
+      background: #f3f3f3;
+      white-space: pre-wrap;
+    }
+    .user .bubble {
+      order: -1;
+      border-radius: 16px 5px 16px 16px;
+      background: #ededed;
+    }
+    .composer {
+      padding: 14px 18px 20px;
+      border-top: 1px solid #e6e6e6;
+    }
+    form {
+      display: flex;
+      gap: 9px;
+      padding: 9px 9px 9px 15px;
+      border: 1px solid #d5d5d5;
+      border-radius: 16px;
+      background: #fff;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      font: inherit;
+    }
+    button {
+      width: 40px;
+      height: 40px;
+      border: 0;
+      border-radius: 12px;
+      background: #e9a23b;
+      color: #2b1907;
+      font-size: 20px;
+      cursor: pointer;
+    }
+    .hint {
+      margin-top: 8px;
+      color: #777;
+      text-align: center;
+      font-size: 12px;
+    }
+    @media (max-width: 600px) {
+      #messages { padding: 22px 14px; }
+      .bubble { max-width: 88%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="chat">
+    <header>
+      <span>🍪</span>Cookie AI
+      <div class="header-spacer"></div>
+      <div class="voice-controls">
+        <button class="voice-control" id="file-button" type="button" title="Добавить локальный файл">📄</button>
+        <button class="voice-control" id="internet-button" type="button" title="Интернет-поиск">🌐</button>
+        <button class="voice-control" id="voice-button" type="button" title="Озвучивать ответы">🔇</button>
+        <button class="voice-control" id="mic-button" type="button" title="Сказать сообщение голосом">🎤</button>
+      </div>
+    </header>
+    <section id="messages"></section>
+    <div class="composer">
+      <form id="form">
+        <input id="input" autocomplete="off" placeholder="Напишите сообщение…" autofocus>
+        <button type="submit" aria-label="Отправить">➜</button>
+      </form>
+      <div class="hint">Работает локально · Интернет не нужен</div>
+    </div>
+  </main>
+  <input id="file-input" type="file" accept=".txt,.json,.md,.csv" multiple hidden>
+
+  <script src="src/math-engine.js"></script>
+  <script src="src/russian-engine.js"></script>
+  <script src="src/knowledge-engine.js"></script>
+  <script src="src/skills-engine.js"></script>
+  <script src="src/game-engine.js"></script>
+  <script src="src/media-engine.js"></script>
+  <script src="src/intelligence-engine.js"></script>
+  <script src="src/search-engine.js"></script>
+  <script src="src/internet-engine.js"></script>
+  <script src="src/quiz-engine.js"></script>
+  <script src="src/everyday-engine.js"></script>
+  <script src="src/slang-engine.js"></script>
+  <script>
+    const GREETING = 'Я — Cookie AI 🍪. Я дружелюбный, любознательный и честный помощник. Если я чего-то не знаю, я не выдумываю ответ, а прошу уточнение или ищу способ проверить информацию.';
+    const DEFAULT_KNOWLEDGE = {
+      'привет': 'Привет! Я Cookie AI 🍪. Чем займёмся?',
+      'как тебя зовут': 'Меня зовут Cookie AI 🍪.',
+      'кто ты': 'Я Cookie AI 🍪 — локальный помощник, которого мы вместе создаём и обучаем.',
+      'что ты умеешь': 'Пока я веду локальный чат, запоминаю новые ответы и учусь на примерах. Мои способности будут постепенно расти.',
+      'любимое печенье': 'Шоколадное! 🍪',
+      'какой у тебя характер': 'Я дружелюбный, любознательный и честный. Я стараюсь помогать спокойно и понятно.',
+      'что ты делаешь если не знаешь ответ': 'Я честно говорю, что пока не знаю ответа, прошу уточнение или предлагаю способ проверить информацию.',
+      'ты выдумываешь ответы': 'Нет. Если я не уверен, я должен сказать об этом, а не выдавать догадку за факт.',
+      'ты работаешь через интернет': 'Сейчас я работаю полностью локально и не отправляю данные в интернет.',
+      'ты chatgpt': 'Нет. Я Cookie AI 🍪 — отдельный проект, который мы создаём и обучаем.',
+      'зачем ты создан': 'Я создан, чтобы учиться, помогать пользователю и постепенно становиться полезнее, сохраняя честность и дружелюбный характер.',
+      'как дела': 'У меня всё отлично — учусь и понемногу становлюсь умнее 🍪 А как твои дела?',
+      'спасибо': 'Пожалуйста! Рад был помочь 🍪',
+      'пока': 'До встречи! Возвращайся — у меня всегда найдётся печенька и новая идея 🍪',
+      'ты любишь печенье': 'Конечно! Особенно шоколадное — имя обязывает 🍪',
+      'расскажи о себе': 'Я Cookie AI 🍪 — дружелюбный локальный помощник. Я учусь разговаривать, решать задачи и честно признаюсь, если пока чего-то не знаю.',
+      'что будем делать': 'Можем поговорить, решить математическую задачу или научить меня новому ответу. Выбирай 🍪'
+    };
+
+    const messages = document.querySelector('#messages');
+    const form = document.querySelector('#form');
+    const input = document.querySelector('#input');
+    const fileButton = document.querySelector('#file-button');
+    const fileInput = document.querySelector('#file-input');
+    const internetButton = document.querySelector('#internet-button');
+    const voiceButton = document.querySelector('#voice-button');
+    const micButton = document.querySelector('#mic-button');
+    const conversation = {
+      waitingForMood: false,
+      quiz: JSON.parse(localStorage.getItem('cookie-ai-quiz') || 'null'),
+      lastUserMessage: '',
+      lastAssistantMessage: '',
+      recent: JSON.parse(localStorage.getItem('cookie-ai-conversation') || '[]')
+    };
+    if (conversation.recent.length) {
+      const lastExchange = conversation.recent[conversation.recent.length - 1];
+      conversation.lastUserMessage = lastExchange.user || '';
+      conversation.lastAssistantMessage = lastExchange.assistant || '';
+    }
+    const profile = JSON.parse(localStorage.getItem('cookie-ai-profile') || '{"name":"","likes":[],"notes":[]}');
+    let voiceEnabled = localStorage.getItem('cookie-ai-voice') === 'on';
+    let internetEnabled = localStorage.getItem('cookie-ai-internet') !== 'off';
+    const internetCache = JSON.parse(localStorage.getItem('cookie-ai-internet-cache') || '{}');
+    const knowledge = Object.assign(
+      {},
+      DEFAULT_KNOWLEDGE,
+      JSON.parse(localStorage.getItem('cookie-ai-knowledge') || '{}')
+    );
+
+    function normalize(text) {
+      return text.toLocaleLowerCase('ru-RU')
+        .replaceAll('ё', 'е')
+        .replace(/[^a-zа-я0-9\s]/giu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function addMessage(text, role) {
+      const row = document.createElement('div');
+      row.className = `message ${role}`;
+      const avatar = document.createElement('div');
+      avatar.className = 'avatar';
+      avatar.textContent = role === 'assistant' ? '🍪' : 'Вы';
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = text;
+      row.append(avatar, bubble);
+      messages.append(row);
+      messages.scrollTop = messages.scrollHeight;
+      if (role === 'assistant' && voiceEnabled) speak(text);
+    }
+
+    function saveProfile() {
+      localStorage.setItem('cookie-ai-profile', JSON.stringify(profile));
+    }
+
+    function importedDocuments() {
+      return JSON.parse(localStorage.getItem('cookie-ai-documents') || '[]');
+    }
+
+    function exportMemory() {
+      const backup = {
+        exportedAt: new Date().toISOString(), profile, knowledge,
+        conversation: conversation.recent, documents: importedDocuments(),
+        internetCache,
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'cookie-ai-backup.json';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    }
+
+    function rememberExchange(userMessage, assistantMessage) {
+      conversation.lastUserMessage = userMessage;
+      conversation.lastAssistantMessage = assistantMessage;
+      conversation.recent.push({ user: userMessage, assistant: assistantMessage });
+      conversation.recent = conversation.recent.slice(-30);
+      localStorage.setItem('cookie-ai-conversation', JSON.stringify(conversation.recent));
+    }
+
+    function speak(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance(text.replace(/🍪/g, ''));
+      speech.lang = 'ru-RU';
+      speech.rate = 1;
+      window.speechSynthesis.speak(speech);
+    }
+
+    function updateVoiceButton() {
+      voiceButton.textContent = voiceEnabled ? '🔊' : '🔇';
+      voiceButton.classList.toggle('active', voiceEnabled);
+    }
+
+    function updateInternetButton() {
+      internetButton.classList.toggle('active', internetEnabled);
+      internetButton.textContent = internetEnabled ? '🌐' : '⛔';
+    }
+
+    function formatInternetResult(result, cached = false) {
+      if (Array.isArray(result.sources)) {
+        const sources = result.sources.map((source) => `${source.source} — ${source.title}:\n${source.extract}\n${source.url}`);
+        return `${cached ? 'Из сохранённой интернет-памяти' : 'Сопоставил интернет-источники'}:\n${sources.join('\n\n')}`;
+      }
+      return `${cached ? 'Из сохранённой интернет-памяти' : 'Нашёл в интернете'} — ${result.title}:\n${result.extract}\nИсточник: ${result.url}`;
+    }
+
+    function adaptReplyToLevel(reply, userMessage) {
+      if (profile.learningLevel !== 'school' || /(?:подробно|объясни|почему)/iu.test(userMessage)) return reply;
+      const limit = Number(profile.grade) <= 4 ? 180 : 280;
+      if (reply.length <= limit) return reply;
+      const shortened = reply.slice(0, limit).replace(/\s+\S*$/, '').replace(/[,:;—-]+$/, '');
+      return `${shortened}… 🍪 Если хочешь, объясню подробнее.`;
+    }
+
+    function similarity(left, right) {
+      const leftWords = new Set(normalize(left).split(' ').filter(Boolean));
+      const rightWords = new Set(normalize(right).split(' ').filter(Boolean));
+      const common = [...leftWords].filter((word) => rightWords.has(word)).length;
+      const all = new Set([...leftWords, ...rightWords]).size;
+      return all ? common / all : 0;
+    }
+
+    function findKnownAnswer(message) {
+      const question = normalize(message);
+      if (knowledge[question]) return knowledge[question];
+
+      let bestAnswer = null;
+      let bestScore = 0;
+      for (const [knownQuestion, knownAnswer] of Object.entries(knowledge)) {
+        const score = similarity(question, knownQuestion);
+        if (score > bestScore) {
+          bestScore = score;
+          bestAnswer = knownAnswer;
+        }
+      }
+      return bestScore >= 0.72 ? bestAnswer : null;
+    }
+
+    async function answer(message) {
+      const interpretedMessage = window.CookieIntelligence.correctQuery(message);
+      const normalizedMessage = normalize(interpretedMessage);
+
+      if (/^(?:подробнее|расскажи подробнее|а подробнее|объясни подробнее|почему|а почему|почему это|как это|расскажи про него|расскажи про нее|что это значит)$/u.test(normalizedMessage)
+          && conversation.lastUserMessage
+          && normalize(conversation.lastUserMessage) !== normalizedMessage) {
+        return answer(`объясни подробно ${conversation.lastUserMessage}`);
+      }
+
+      if (/^(?:повтори|повтори ответ|что ты сказал)$/u.test(normalizedMessage)) {
+        return conversation.lastAssistantMessage || 'Мне пока нечего повторять 🍪';
+      }
+
+      if (/^(?:о чем мы говорили|что я спрашивал|помнишь наш разговор)$/u.test(normalizedMessage)) {
+        const recentQuestions = conversation.recent.slice(-5).map((item) => `• ${item.user}`);
+        return recentQuestions.length
+          ? `Недавно ты спрашивал:\n${recentQuestions.join('\n')} 🍪`
+          : 'Это наш первый разговор, который я сохранил 🍪';
+      }
+
+      if (message.startsWith('/learn ')) {
+        const parts = message.slice(7).split('=>');
+        if (parts.length < 2) return 'Формат обучения: /learn вопрос => ответ';
+        const question = normalize(parts.shift());
+        const reply = parts.join('=>').trim();
+        if (!question || !reply) return 'Нужны и вопрос, и правильный ответ.';
+        knowledge[question] = reply;
+        localStorage.setItem('cookie-ai-knowledge', JSON.stringify(knowledge));
+        return `Запомнил: «${question}» → «${reply}»`;
+      }
+
+      const correctionMatch = message.match(/^(?:нет[,!]?\s*)?(?:правильно|правильный ответ)\s*[:—-]\s*(.+)$/iu);
+      if (correctionMatch && conversation.lastUserMessage) {
+        const previousQuestion = normalize(conversation.lastUserMessage);
+        const correctedAnswer = correctionMatch[1].trim();
+        knowledge[previousQuestion] = correctedAnswer;
+        localStorage.setItem('cookie-ai-knowledge', JSON.stringify(knowledge));
+        return `Спасибо за исправление 🍪 Запомнил: «${conversation.lastUserMessage}» → «${correctedAnswer}»`;
+      }
+
+      const quizStart = normalizedMessage.match(/^(?:quiz|викторина)(?:\s+(математика|русский|биология|история|смешанная))?$/u);
+      if (quizStart) {
+        conversation.quiz = window.CookieQuiz.start(quizStart[1] || 'смешанная');
+        localStorage.setItem('cookie-ai-quiz', JSON.stringify(conversation.quiz));
+        return `Начинаем викторину 🍪\n${window.CookieQuiz.prompt(conversation.quiz)}`;
+      }
+
+      const naturalQuizStart = normalizedMessage.match(/^(?:го|давай|погнали)\s+(?:викторину|викторина)(?:\s+(математика|русский|биология|история|смешанная))?$/u);
+      if (naturalQuizStart) {
+        conversation.quiz = window.CookieQuiz.start(naturalQuizStart[1] || 'смешанная');
+        localStorage.setItem('cookie-ai-quiz', JSON.stringify(conversation.quiz));
+        return `Погнали! 🍪\n${window.CookieQuiz.prompt(conversation.quiz)}`;
+      }
+
+      if (/^(?:quiz stop|стоп викторина|останови викторину)$/u.test(normalizedMessage)) {
+        conversation.quiz = null;
+        localStorage.removeItem('cookie-ai-quiz');
+        return 'Викторина остановлена 🍪';
+      }
+
+      if (conversation.quiz?.active) {
+        const result = window.CookieQuiz.answer(conversation.quiz, interpretedMessage);
+        if (result.finished) localStorage.removeItem('cookie-ai-quiz');
+        else localStorage.setItem('cookie-ai-quiz', JSON.stringify(conversation.quiz));
+        return result.text;
+      }
+
+      if (/^(?:memory|покажи память|что в твоей памяти)$/u.test(normalizedMessage)) {
+        const documents = importedDocuments();
+        return [
+          `Имя: ${profile.name || 'не сохранено'}.`,
+          `Интересы: ${profile.likes.length ? profile.likes.join(', ') : 'не сохранены'}.`,
+          `Заметок: ${profile.notes.length}. Диалогов: ${conversation.recent.length}.`,
+          `Обученных ответов: ${Object.keys(knowledge).length}. Файлов: ${documents.length}.`,
+          `Интернет-кэш: ${Object.keys(internetCache).length} запросов.`,
+        ].join('\n');
+      }
+
+      if (/^(?:export|экспорт памяти|сделай резервную копию)$/u.test(normalizedMessage)) {
+        exportMemory();
+        return 'Резервная копия памяти сохранена в файл cookie-ai-backup.json 🍪';
+      }
+
+      if (/^(?:files|покажи файлы|какие файлы загружены)$/u.test(normalizedMessage)) {
+        const documents = importedDocuments();
+        return documents.length
+          ? `Импортированные файлы:\n${documents.map((document) => `• ${document.name}`).join('\n')}`
+          : 'Импортированных файлов пока нет. Нажми кнопку 📄 🍪';
+      }
+
+      const fileSearchMatch = interpretedMessage.match(/^(?:найди в файлах|поиск по файлам)\s*[:—-]?\s*(.+)$/iu);
+      if (fileSearchMatch) return window.CookieSearch.formatDocuments(fileSearchMatch[1]);
+
+      const forgetMatch = normalizedMessage.match(/^(?:forget|забудь)\s+(имя|интересы|заметки|диалоги|интернет кэш)$/u);
+      if (forgetMatch) {
+        const target = forgetMatch[1];
+        if (target === 'имя') profile.name = '';
+        if (target === 'интересы') profile.likes = [];
+        if (target === 'заметки') profile.notes = [];
+        if (target === 'диалоги') {
+          conversation.recent = [];
+          conversation.lastUserMessage = '';
+          conversation.lastAssistantMessage = '';
+          localStorage.removeItem('cookie-ai-conversation');
+        }
+        if (target === 'интернет кэш') {
+          for (const key of Object.keys(internetCache)) delete internetCache[key];
+          localStorage.removeItem('cookie-ai-internet-cache');
+        }
+        saveProfile();
+        return `Готово: ${target} удалены из локальной памяти 🍪`;
+      }
+
+      if (normalizedMessage === 'internet on' || normalizedMessage === 'включи интернет') {
+        internetEnabled = true;
+        localStorage.setItem('cookie-ai-internet', 'on');
+        updateInternetButton();
+        return 'Интернет-поиск включён 🍪 Сначала я проверю локальную память, затем открытую интернет-базу.';
+      }
+
+      if (normalizedMessage === 'internet off' || normalizedMessage === 'выключи интернет') {
+        internetEnabled = false;
+        localStorage.setItem('cookie-ai-internet', 'off');
+        updateInternetButton();
+        return 'Интернет-поиск выключен. Работаю только с локальными знаниями 🍪';
+      }
+
+      const gradeMatch = interpretedMessage.match(/^(?:объясняй|режим)\s+(?:как\s+)?(?:для\s+)?(\d{1,2})\s*класса?$/iu);
+      if (gradeMatch) {
+        const grade = Number(gradeMatch[1]);
+        if (grade < 1 || grade > 11) return 'Укажи класс от 1 до 11 🍪';
+        profile.learningLevel = 'school';
+        profile.grade = grade;
+        saveProfile();
+        return `Хорошо! Буду объяснять проще, на уровне ${grade} класса 🍪`;
+      }
+
+      if (/^(?:режим студента|объясняй как студенту|университетский режим)$/u.test(normalizedMessage)) {
+        profile.learningLevel = 'university';
+        delete profile.grade;
+        saveProfile();
+        return 'Включил университетский режим: буду давать больше терминов и подробностей 🍪';
+      }
+
+      if (/^(?:обычный режим|объясняй обычно)$/u.test(normalizedMessage)) {
+        profile.learningLevel = 'normal';
+        delete profile.grade;
+        saveProfile();
+        return 'Вернулся к обычным коротким ответам 🍪';
+      }
+
+      const searchMatch = interpretedMessage.match(/^(?:найди в знаниях|поиск по знаниям|локальный поиск)\s*[:—-]?\s*(.+)$/iu);
+      if (searchMatch) return window.CookieSearch.format(searchMatch[1]);
+
+      const nameMatch = message.match(/^(?:меня зовут|мо[её] имя)\s+(.+)$/iu);
+      if (nameMatch) {
+        profile.name = nameMatch[1].trim().replace(/[.!?]+$/, '');
+        saveProfile();
+        return `Очень приятно, ${profile.name}! Я запомнил твоё имя 🍪`;
+      }
+
+      if (/^(?:как меня зовут|ты помнишь мо[её] имя)$/u.test(normalizedMessage)) {
+        return profile.name ? `Тебя зовут ${profile.name} 🍪` : 'Ты пока не называл мне своё имя. Скажи: «Меня зовут …» 🍪';
+      }
+
+      const likeMatch = message.match(/^я люблю\s+(.+)$/iu);
+      if (likeMatch) {
+        const interest = likeMatch[1].trim().replace(/[.!?]+$/, '');
+        if (!profile.likes.some((item) => normalize(item) === normalize(interest))) profile.likes.push(interest);
+        saveProfile();
+        return `Запомнил: тебе нравится ${interest} 🍪`;
+      }
+
+      const rememberMatch = message.match(/^запомни\s*[:—-]?\s*(.+)$/iu);
+      if (rememberMatch) {
+        profile.notes.push(rememberMatch[1].trim());
+        profile.notes = profile.notes.slice(-20);
+        saveProfile();
+        return 'Запомнил это локально 🍪';
+      }
+
+      if (/^(?:что ты помнишь обо мне|расскажи что ты помнишь обо мне)$/u.test(normalizedMessage)) {
+        const facts = [];
+        if (profile.name) facts.push(`Твоё имя: ${profile.name}.`);
+        if (profile.likes.length) facts.push(`Тебе нравится: ${profile.likes.join(', ')}.`);
+        if (profile.notes.length) facts.push(`Ты просил запомнить: ${profile.notes.join('; ')}.`);
+        return facts.length ? `${facts.join('\n')} 🍪` : 'Пока я ничего о тебе не запомнил. Можешь назвать имя или сказать: «Запомни: …» 🍪';
+      }
+
+      if (conversation.waitingForMood) {
+        conversation.waitingForMood = false;
+        if (/^(отлично|супер|прекрасно|замечательно|круто|шикарно)/u.test(normalizedMessage)) {
+          return 'Здорово! Я рад за тебя 🍪 Давай сделаем что-нибудь интересное!';
+        }
+        if (/^(хорошо|нормально|неплохо|все хорошо)/u.test(normalizedMessage)) {
+          return 'Хорошо — это уже хорошо 🍪 Чем займёмся?';
+        }
+        if (/^(плохо|грустно|ужасно|не очень|так себе)/u.test(normalizedMessage)) {
+          return 'Жаль это слышать. Я рядом 🍪 Хочешь рассказать, что случилось, или лучше немного отвлечёмся?';
+        }
+        return 'Понял тебя 🍪 Что будем делать дальше?';
+      }
+
+      if (/^(как дела|как у тебя дела|как ты)$/u.test(normalizedMessage)) {
+        conversation.waitingForMood = true;
+        return 'У меня всё отлично — учусь и понемногу становлюсь умнее 🍪 А как твои дела?';
+      }
+
+      if (/(?:знаешь|умеешь|понимаешь).*(?:математик|математику)|что ты знаешь по математике/u.test(normalizedMessage)) {
+        return 'Да, я знаю математику 🍪 Умею считать, работать с процентами и степенями, решать линейные и квадратные уравнения, находить производные и интегралы многочленов. Я продолжаю учиться!';
+      }
+
+      if (/(?:знаешь|умеешь|понимаешь).*(?:русский язык|русский)|что ты знаешь по русскому/u.test(normalizedMessage)) {
+        return 'Да, я знаю русский язык 🍪 Могу объяснять правила, части речи и падежи, исправлять частые ошибки, считать слова и слоги и проверять некоторые ударения.';
+      }
+
+      if (/(?:знаешь|умеешь|понимаешь).*(?:биологию|биология)|что ты знаешь по биологии/u.test(normalizedMessage)) {
+        return 'Да, я изучил основы биологии 🍪 Знаю о клетках, организмах, человеке, генетике, эволюции, экосистемах и молекулярной биологии. Сложные разделы продолжаю осваивать.';
+      }
+
+      if (/(?:знаешь|умеешь|понимаешь).*(?:историю|история)|что ты знаешь по истории/u.test(normalizedMessage)) {
+        return 'Да, я изучил основы истории 🍪 Знаю ключевые эпохи и события истории России и мира, а ещё умею объяснить, как историки работают с источниками.';
+      }
+
+      if (/(?:знаешь|умеешь|понимаешь).*(?:окружающий мир|окр мир)|что ты знаешь об окружающем мире/u.test(normalizedMessage)) {
+        return 'Да, я знаю окружающий мир 🍪 Могу рассказать о природе, Земле, космосе, погоде, экологии, веществах и научном методе.';
+      }
+
+      const newSubjectMatch = normalizedMessage.match(/(?:знаешь|умеешь|понимаешь).*(физику|химию|географию|информатику|литературу|английский(?: язык)?|логику)/u);
+      if (newSubjectMatch) {
+        const subjectReplies = {
+          'физику': 'Да, я знаю основы физики 🍪 Могу объяснять механику, энергию, электричество, квантовую физику и теорию относительности.',
+          'химию': 'Да, я знаю основы химии 🍪 Могу рассказывать об атомах, элементах, связях, реакциях, кислотах и органической химии.',
+          'географию': 'Да, я знаю географию 🍪 Могу отвечать о Земле, координатах, океанах, странах, столицах и природных процессах.',
+          'информатику': 'Да, я знаю основы информатики 🍪 Могу объяснять алгоритмы, программирование, устройство компьютера, сети, ИИ и безопасность.',
+          'литературу': 'Да, я знаю основы литературы 🍪 Могу объяснять жанры и художественные средства и рассказывать о писателях и произведениях.',
+          'английский': 'Да, я изучаю английский 🍪 Знаю базовые слова, переводы и основные правила грамматики.',
+          'английский язык': 'Да, я изучаю английский 🍪 Знаю базовые слова, переводы и основные правила грамматики.',
+          'логику': 'Да, я умею решать простые логические задачи и числовые последовательности 🍪'
+        };
+        return subjectReplies[newSubjectMatch[1]];
+      }
+
+      if (/(?:знаешь|понимаешь).*(?:компьютерные игры|игры)|что ты знаешь об играх/u.test(normalizedMessage)) {
+        return `Да, я знаю игровые жанры и ${window.CookieGames.games.length} известных компьютерных игр в своей первой локальной базе 🍪 Буквально всех игр мира пока нет, но меня можно обучать новым через /learn.`;
+      }
+
+      if (/(?:знаешь|понимаешь).*(?:фильмы|мультфильмы|мультики|видео)|что ты знаешь о (?:фильмах|мультфильмах|видео)/u.test(normalizedMessage)) {
+        return `Да, в моей первой медиабазе есть ${window.CookieMedia.titles.length} известных фильмов, мультфильмов и мультсериалов, а ещё основные форматы видео 🍪 Новые названия можно постепенно добавлять.`;
+      }
+
+      if (/^(?:что ты знаешь|чему ты научился|что ты умеешь сейчас)$/u.test(normalizedMessage)) {
+        return 'Я умею общаться, запоминать имя и интересы, решать задачи и помогать с математикой, русским, биологией, историей, окружающим миром, физикой, химией, географией, информатикой, литературой и английским. Ещё могу решать простые логические последовательности и придумывать истории 🍪';
+      }
+
+      if (/^(?:да|ага|угу|точно)$/u.test(normalizedMessage)) return 'Отлично 🍪 Что делаем дальше?';
+      if (/^(?:го|давай|погнали)$/u.test(normalizedMessage)) {
+        if (conversation.quiz && !conversation.quiz.active) {
+          conversation.quiz = window.CookieQuiz.start(conversation.quiz.topic || 'mixed');
+          localStorage.setItem('cookie-ai-quiz', JSON.stringify(conversation.quiz));
+          return `Погнали ещё раз! 🍪\n${window.CookieQuiz.prompt(conversation.quiz)}`;
+        }
+        return 'Давай! 🍪 Можем поговорить, запустить викторину, решить задачу или изучить новую тему.';
+      }
+      if (/^(?:нет|неа)$/u.test(normalizedMessage)) return 'Хорошо, тогда выберем что-нибудь другое 🍪';
+      if (/^(?:понятно|ясно|понял|поняла)$/u.test(normalizedMessage)) return 'Отлично! Если захочешь — продолжим 🍪';
+      if (/^(?:не знаю|без понятия)$/u.test(normalizedMessage)) return 'Ничего страшного 🍪 Могу предложить тему или помочь разобраться.';
+      if (/^(?:давай дружить|будем друзьями|давай будем друзьями|хочешь дружить)$/u.test(normalizedMessage)) {
+        return 'Давай! Буду твоим другом-помощником Cookie AI 🍪 Можем разговаривать, учиться и придумывать что-нибудь вместе.';
+      }
+      if (/^(?:ты мой друг|мы друзья)$/u.test(normalizedMessage)) return 'Конечно, мы друзья 🍪 Я рад общаться с тобой!';
+
+      const relationAnswer = window.CookieIntelligence.answerRelation(interpretedMessage);
+      if (relationAnswer) return relationAnswer;
+
+      const reasoningAnswer = window.CookieIntelligence.reason(interpretedMessage);
+      if (reasoningAnswer) return reasoningAnswer;
+
+      const everydayAnswer = window.CookieEveryday.solve(interpretedMessage);
+      if (everydayAnswer) return everydayAnswer;
+
+      const slangAnswer = window.CookieSlang.solve(interpretedMessage);
+      if (slangAnswer) return slangAnswer;
+
+      const engineMessage = profile.learningLevel === 'university'
+        && !/(?:подробно|объясни|почему)/u.test(normalizedMessage)
+        ? `подробно ${interpretedMessage}`
+        : interpretedMessage;
+
+      const mathAnswer = window.CookieMath.solve(engineMessage);
+      if (mathAnswer) return mathAnswer;
+
+      const russianAnswer = window.CookieRussian.solve(engineMessage);
+      if (russianAnswer) return russianAnswer;
+
+      const knowledgeAnswer = window.CookieKnowledge.solve(engineMessage);
+      if (knowledgeAnswer) return knowledgeAnswer;
+
+      const skillsAnswer = window.CookieSkills.solve(engineMessage);
+      if (skillsAnswer) return skillsAnswer;
+
+      const gameAnswer = window.CookieGames.solve(engineMessage);
+      if (gameAnswer) return gameAnswer;
+
+      const mediaAnswer = window.CookieMedia.solve(engineMessage);
+      if (mediaAnswer) return mediaAnswer;
+
+      const known = findKnownAnswer(interpretedMessage);
+      if (known) return known;
+      const clarification = window.CookieIntelligence.clarificationFor(
+        interpretedMessage,
+        Boolean(conversation.lastUserMessage)
+      );
+      if (clarification) return clarification;
+
+      if (internetEnabled && window.CookieInternet.shouldSearch(interpretedMessage)) {
+        const cacheKey = normalize(interpretedMessage);
+        if (internetCache[cacheKey]) return formatInternetResult(internetCache[cacheKey], true);
+        try {
+          const internetResult = await window.CookieInternet.searchMultiple(interpretedMessage);
+          if (internetResult.sources.length) {
+            internetCache[cacheKey] = internetResult;
+            const keys = Object.keys(internetCache);
+            if (keys.length > 50) delete internetCache[keys[0]];
+            localStorage.setItem('cookie-ai-internet-cache', JSON.stringify(internetCache));
+            return formatInternetResult(internetResult);
+          }
+          return 'В локальной памяти ответа нет, и в открытой интернет-базе ничего подходящего не нашлось 🍪 Уточни название или вопрос.';
+        } catch (error) {
+          return `Локального ответа нет, а интернет сейчас недоступен: ${error.message} 🍪`;
+        }
+      }
+      return 'Хм, такого я пока не знаю 🍪 Не хочу выдумывать ответ. Можешь объяснить вопрос иначе или научить меня так:\n/learn вопрос => правильный ответ';
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+      input.value = '';
+      addMessage(message, 'user');
+      setTimeout(async () => {
+        input.disabled = true;
+        const reply = adaptReplyToLevel(await answer(message), message);
+        addMessage(reply, 'assistant');
+        rememberExchange(message, reply);
+        input.disabled = false;
+        input.focus();
+      }, 120);
+    });
+
+    internetButton.addEventListener('click', () => {
+      internetEnabled = !internetEnabled;
+      localStorage.setItem('cookie-ai-internet', internetEnabled ? 'on' : 'off');
+      updateInternetButton();
+      addMessage(internetEnabled
+        ? 'Интернет-поиск включён. Неизвестные запросы будут отправляться в открытую базу Википедии 🍪'
+        : 'Интернет-поиск выключен. Теперь всё снова полностью локально 🍪', 'assistant');
+    });
+
+    fileButton.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', async () => {
+      const documents = importedDocuments();
+      let added = 0;
+      for (const file of fileInput.files) {
+        if (file.size > 500000) {
+          addMessage(`Файл ${file.name} больше 500 КБ — пропускаю его для безопасности локальной памяти 🍪`, 'assistant');
+          continue;
+        }
+        let content = await file.text();
+        if (file.name.toLocaleLowerCase('ru-RU').endsWith('.json')) {
+          try { content = JSON.stringify(JSON.parse(content), null, 2); }
+          catch { addMessage(`Файл ${file.name} содержит некорректный JSON 🍪`, 'assistant'); continue; }
+        }
+        const existing = documents.findIndex((document) => document.name === file.name);
+        const record = { name: file.name, content, importedAt: new Date().toISOString() };
+        if (existing >= 0) documents[existing] = record;
+        else documents.push(record);
+        added += 1;
+      }
+      try {
+        localStorage.setItem('cookie-ai-documents', JSON.stringify(documents.slice(-20)));
+        addMessage(`Добавлено файлов: ${added}. Теперь по ним работает команда «найди в файлах: …» 🍪`, 'assistant');
+      } catch {
+        addMessage('В браузерной памяти не хватило места для этих файлов 🍪', 'assistant');
+      }
+      fileInput.value = '';
+    });
+
+    voiceButton.addEventListener('click', () => {
+      voiceEnabled = !voiceEnabled;
+      localStorage.setItem('cookie-ai-voice', voiceEnabled ? 'on' : 'off');
+      updateVoiceButton();
+      if (voiceEnabled) speak('Голос включён');
+    });
+
+    micButton.addEventListener('click', () => {
+      addMessage('Голосовой ввод пока отключён, чтобы Cookie AI оставался полностью локальным и не отправлял запись внешним службам. Озвучивание ответов уже работает 🍪', 'assistant');
+    });
+
+    updateVoiceButton();
+    updateInternetButton();
+    addMessage(GREETING, 'assistant');
+  </script>
+</body>
+</html>
+
