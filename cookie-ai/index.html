@@ -563,6 +563,17 @@
         return facts.length ? `${facts.join('\n')} 🍪` : 'Пока я ничего о тебе не запомнил. Можешь назвать имя или сказать: «Запомни: …» 🍪';
       }
 
+      let geminiError = '';
+      if (geminiEnabled && geminiKey) {
+        try {
+          return await window.CookieGemini.ask(interpretedMessage, geminiKey, {
+            history: conversation.recent,
+          });
+        } catch (error) {
+          geminiError = error.message;
+        }
+      }
+
       if (conversation.waitingForMood) {
         conversation.waitingForMood = false;
         if (/^(отлично|супер|прекрасно|замечательно|круто|шикарно)/u.test(normalizedMessage)) {
@@ -688,15 +699,6 @@
         Boolean(conversation.lastUserMessage)
       );
       if (clarification) return clarification;
-
-      let geminiError = '';
-      if (geminiEnabled && geminiKey) {
-        try {
-          return await window.CookieGemini.ask(interpretedMessage, geminiKey);
-        } catch (error) {
-          geminiError = error.message;
-        }
-      }
 
       if (internetEnabled && window.CookieInternet.shouldSearch(interpretedMessage)) {
         const cacheKey = normalize(interpretedMessage);

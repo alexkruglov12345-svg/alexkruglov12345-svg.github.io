@@ -12,6 +12,18 @@
 
   function buildRequest(prompt, apiKey, options = {}) {
     const model = options.model || defaultModel;
+    const history = Array.isArray(options.history) ? options.history.slice(-4) : [];
+    const contents = history.flatMap((exchange) => {
+      const turns = [];
+      if (typeof exchange?.user === 'string' && exchange.user.trim()) {
+        turns.push({ role: 'user', parts: [{ text: exchange.user.trim() }] });
+      }
+      if (typeof exchange?.assistant === 'string' && exchange.assistant.trim()) {
+        turns.push({ role: 'model', parts: [{ text: exchange.assistant.trim() }] });
+      }
+      return turns;
+    });
+    contents.push({ role: 'user', parts: [{ text: prompt }] });
     return {
       url: `${endpoint}/${encodeURIComponent(model)}:generateContent`,
       options: {
@@ -23,7 +35,7 @@
         },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: options.systemPrompt || systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents,
           generation_config: {
             temperature: 0.6,
             max_output_tokens: 700,
