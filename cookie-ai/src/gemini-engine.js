@@ -6,7 +6,7 @@
     'Всегда отвечай по-русски, если пользователь не просит другой язык.',
     'Обычно отвечай кратко и живо. Подробно объясняй только по просьбе.',
     'Если не уверен, честно скажи об этом. Не выдумывай факты.',
-    'Не называй себя Gemini: Gemini — технология Google внутри Cookie AI.',
+    'Не называй внутреннюю технологию или поставщика: для пользователя ты всегда Cookie AI.',
     'Не проси и не повторяй пароли, API-ключи и другие секреты.',
   ].join(' ');
 
@@ -54,30 +54,30 @@
       .join('\n');
     if (text) return text;
     const blockReason = data?.promptFeedback?.blockReason;
-    if (blockReason) throw new Error(`Google AI не ответил: запрос заблокирован (${blockReason})`);
-    throw new Error('Google AI вернул пустой ответ');
+    if (blockReason) throw new Error(`запрос заблокирован (${blockReason})`);
+    throw new Error('умное ядро вернуло пустой ответ');
   }
 
   function apiError(status, data) {
     const details = data?.error?.message ? `: ${data.error.message}` : '';
     if (status === 400 || status === 401 || status === 403) {
-      return new Error(`ключ Google AI не подошёл или не имеет доступа${details}`);
+      return new Error(`ключ доступа не подошёл${details}`);
     }
-    if (status === 429) return new Error(`закончился лимит запросов Google AI${details}`);
-    if (status >= 500) return new Error(`Google AI временно недоступен${details}`);
-    return new Error(`Google AI вернул ошибку ${status}${details}`);
+    if (status === 429) return new Error(`закончился лимит запросов${details}`);
+    if (status >= 500) return new Error(`умное ядро временно недоступно${details}`);
+    return new Error(`умное ядро вернуло ошибку ${status}${details}`);
   }
 
   async function ask(prompt, apiKey, options = {}) {
-    if (!String(apiKey || '').trim()) throw new Error('не добавлен ключ Google AI');
+    if (!String(apiKey || '').trim()) throw new Error('не добавлен ключ доступа');
     const fetcher = options.fetcher || globalScope.fetch;
-    if (typeof fetcher !== 'function') throw new Error('браузер не поддерживает запросы к Google AI');
+    if (typeof fetcher !== 'function') throw new Error('браузер не поддерживает внешние запросы');
     const request = buildRequest(prompt, String(apiKey).trim(), options);
     let response;
     try {
       response = await fetcher(request.url, request.options);
     } catch (error) {
-      throw new Error(`не удалось связаться с Google AI: ${error.message}`);
+      throw new Error(`не удалось связаться с умным ядром: ${error.message}`);
     }
     let data = {};
     try { data = await response.json(); } catch { /* Ответ без JSON обработается ниже. */ }

@@ -125,7 +125,6 @@
       <div class="header-spacer"></div>
       <div class="voice-controls">
         <button class="voice-control" id="file-button" type="button" title="Добавить локальный файл">📄</button>
-        <button class="voice-control" id="gemini-button" type="button" title="Google Gemini внутри Cookie AI">G</button>
         <button class="voice-control" id="internet-button" type="button" title="Интернет-поиск">🌐</button>
         <button class="voice-control" id="voice-button" type="button" title="Озвучивать ответы">🔇</button>
         <button class="voice-control" id="mic-button" type="button" title="Сказать сообщение голосом">🎤</button>
@@ -137,7 +136,7 @@
         <input id="input" autocomplete="off" placeholder="Напишите сообщение…" autofocus>
         <button type="submit" aria-label="Отправить">➜</button>
       </form>
-      <div class="hint">Google Gemini отвечает на каждое сообщение</div>
+      <div class="hint">Cookie AI 🍪 · не отправляйте в чат пароли и секреты</div>
     </div>
   </main>
   <input id="file-input" type="file" accept=".txt,.json,.md,.csv" multiple hidden>
@@ -166,7 +165,7 @@
       'какой у тебя характер': 'Я дружелюбный, любознательный и честный. Я стараюсь помогать спокойно и понятно.',
       'что ты делаешь если не знаешь ответ': 'Я честно говорю, что пока не знаю ответа, прошу уточнение или предлагаю способ проверить информацию.',
       'ты выдумываешь ответы': 'Нет. Если я не уверен, я должен сказать об этом, а не выдавать догадку за факт.',
-      'ты работаешь через интернет': 'Мои локальные знания работают без интернета. Если включить кнопку G, неизвестные вопросы я передаю Google Gemini 🍪',
+      'ты работаешь через интернет': 'Основные знания работают локально. Если я не знаю ответ, могу обратиться к внешнему умному ядру 🍪',
       'ты chatgpt': 'Нет. Я Cookie AI 🍪 — отдельный проект, который мы создаём и обучаем.',
       'зачем ты создан': 'Я создан, чтобы учиться, помогать пользователю и постепенно становиться полезнее, сохраняя честность и дружелюбный характер.',
       'как дела': 'У меня всё отлично — учусь и понемногу становлюсь умнее 🍪 А как твои дела?',
@@ -182,7 +181,6 @@
     const input = document.querySelector('#input');
     const fileButton = document.querySelector('#file-button');
     const fileInput = document.querySelector('#file-input');
-    const geminiButton = document.querySelector('#gemini-button');
     const internetButton = document.querySelector('#internet-button');
     const voiceButton = document.querySelector('#voice-button');
     const micButton = document.querySelector('#mic-button');
@@ -202,7 +200,7 @@
     let voiceEnabled = localStorage.getItem('cookie-ai-voice') === 'on';
     let internetEnabled = localStorage.getItem('cookie-ai-internet') !== 'off';
     let geminiKey = localStorage.getItem('cookie-ai-gemini-key') || '';
-    let geminiEnabled = Boolean(geminiKey);
+    let smartKeyPromptShown = false;
     const internetCache = JSON.parse(localStorage.getItem('cookie-ai-internet-cache') || '{}');
     const knowledge = Object.assign(
       {},
@@ -282,24 +280,13 @@
       internetButton.textContent = internetEnabled ? '🌐' : '⛔';
     }
 
-    function updateGeminiButton() {
-      geminiButton.classList.toggle('active', geminiEnabled && Boolean(geminiKey));
-      geminiButton.textContent = 'G';
-      geminiButton.title = geminiEnabled && geminiKey
-        ? `Google Gemini включён (${window.CookieGemini.defaultModel})`
-        : 'Включить Google Gemini внутри Cookie AI';
-    }
-
-    function requestGeminiKey() {
+    function requestSmartKey() {
       const key = window.prompt(
-        'Вставь свой ключ Google AI Studio. Он сохранится только в этом браузере. Никому не отправляй ключ в чат.'
+        'Для умных ответов нужен личный ключ доступа. Вставь его сюда — не отправляй ключ сообщением в чат.'
       );
       if (!key?.trim()) return false;
       geminiKey = key.trim();
-      geminiEnabled = true;
       localStorage.setItem('cookie-ai-gemini-key', geminiKey);
-      localStorage.setItem('cookie-ai-gemini', 'on');
-      updateGeminiButton();
       return true;
     }
 
@@ -347,35 +334,18 @@
       const interpretedMessage = window.CookieIntelligence.correctQuery(message);
       const normalizedMessage = normalize(interpretedMessage);
 
-      if (/^(?:gemini status|статус gemini|гугл ии статус)$/u.test(normalizedMessage)) {
-        return geminiKey
-          ? `Google Gemini всегда включён внутри Cookie AI 🍪 Модель: ${window.CookieGemini.defaultModel}.`
-          : 'Для работы Cookie AI нужен ключ Google AI. Нажми кнопку G сверху 🍪';
-      }
-
-      if (/^(?:gemini forget|удали ключ gemini|забудь ключ gemini|удали ключ гугл ии)$/u.test(normalizedMessage)) {
+      if (/^(?:удали ключ|забудь ключ|отключи умное ядро)$/u.test(normalizedMessage)) {
         geminiKey = '';
-        geminiEnabled = false;
         localStorage.removeItem('cookie-ai-gemini-key');
-        localStorage.removeItem('cookie-ai-gemini');
-        updateGeminiButton();
-        return 'Ключ Google AI удалён из этого браузера. Чтобы снова разговаривать, нажми G 🍪';
+        smartKeyPromptShown = false;
+        return 'Ключ доступа удалён из этого браузера 🍪';
       }
 
-      if (/^(?:gemini off|выключи gemini|выключи гугл ии)$/u.test(normalizedMessage)) {
-        return 'Google Gemini — постоянный мозг Cookie AI, поэтому он всегда включён 🍪 Ключ можно удалить командой «gemini forget».';
-      }
-
-      if (!geminiKey) {
-        return 'Чтобы я отвечал как настоящий ИИ, нажми кнопку G сверху и добавь свой ключ Google AI Studio 🍪';
-      }
-
-      try {
-        return await window.CookieGemini.ask(interpretedMessage, geminiKey, {
-          history: conversation.recent,
-        });
-      } catch (error) {
-        return `Google AI сейчас не ответил: ${error.message} 🍪 Проверь ключ кнопкой G или попробуй ещё раз.`;
+      if (/^(?:добавь ключ|замени ключ|подключи умное ядро)$/u.test(normalizedMessage)) {
+        smartKeyPromptShown = true;
+        return requestSmartKey()
+          ? 'Умное ядро подключено 🍪'
+          : 'Хорошо, ничего не изменил 🍪';
       }
 
       if (/^(?:подробнее|расскажи подробнее|а подробнее|объясни подробнее|почему|а почему|почему это|как это|расскажи про него|расскажи про нее|что это значит)$/u.test(normalizedMessage)
@@ -690,6 +660,20 @@
       );
       if (clarification) return clarification;
 
+      if (!geminiKey && !smartKeyPromptShown) {
+        smartKeyPromptShown = true;
+        requestSmartKey();
+      }
+      if (geminiKey) {
+        try {
+          return await window.CookieGemini.ask(interpretedMessage, geminiKey, {
+            history: conversation.recent,
+          });
+        } catch {
+          return 'Сейчас не получилось получить умный ответ 🍪 Попробуй ещё раз немного позже.';
+        }
+      }
+
       if (internetEnabled && window.CookieInternet.shouldSearch(interpretedMessage)) {
         const cacheKey = normalize(interpretedMessage);
         if (internetCache[cacheKey]) return formatInternetResult(internetCache[cacheKey], true);
@@ -735,18 +719,6 @@
         : 'Интернет-поиск выключен. Теперь всё снова полностью локально 🍪', 'assistant');
     });
 
-    geminiButton.addEventListener('click', () => {
-      if (geminiKey && !window.confirm('Google Gemini уже подключён. Заменить сохранённый ключ?')) {
-        addMessage('Google Gemini уже всегда работает внутри Cookie AI 🍪', 'assistant');
-        return;
-      }
-      if (requestGeminiKey()) {
-        addMessage('Готово! Теперь каждое обычное сообщение Cookie AI отправляет настоящему Google Gemini 🍪 Не отправляй в чат пароли и другие секреты.', 'assistant');
-      } else {
-        addMessage('Чтобы подключить Google AI, создай ключ в Google AI Studio и снова нажми G 🍪\nhttps://aistudio.google.com/apikey', 'assistant');
-      }
-    });
-
     fileButton.addEventListener('click', () => fileInput.click());
 
     fileInput.addEventListener('change', async () => {
@@ -790,9 +762,7 @@
 
     updateVoiceButton();
     updateInternetButton();
-    updateGeminiButton();
     addMessage(GREETING, 'assistant');
-    if (!geminiKey) addMessage('Нажми кнопку G сверху и добавь ключ Google AI — после этого я всегда буду отвечать через Gemini 🍪', 'assistant');
   </script>
 </body>
 </html>
