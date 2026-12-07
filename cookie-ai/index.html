@@ -343,9 +343,13 @@
 
       if (/^(?:добавь ключ|замени ключ|подключи умное ядро)$/u.test(normalizedMessage)) {
         smartKeyPromptShown = true;
-        return requestSmartKey()
-          ? 'Умное ядро подключено 🍪'
-          : 'Хорошо, ничего не изменил 🍪';
+        try {
+          return requestSmartKey()
+            ? 'Умное ядро подключено 🍪'
+            : 'Хорошо, ничего не изменил 🍪';
+        } catch {
+          return 'В этом браузере скрытое окно настройки недоступно 🍪';
+        }
       }
 
       if (/^(?:подробнее|расскажи подробнее|а подробнее|объясни подробнее|почему|а почему|почему это|как это|расскажи про него|расскажи про нее|что это значит)$/u.test(normalizedMessage)
@@ -660,10 +664,6 @@
       );
       if (clarification) return clarification;
 
-      if (!geminiKey && !smartKeyPromptShown) {
-        smartKeyPromptShown = true;
-        requestSmartKey();
-      }
       if (geminiKey) {
         try {
           return await window.CookieGemini.ask(interpretedMessage, geminiKey, {
@@ -702,11 +702,16 @@
       addMessage(message, 'user');
       setTimeout(async () => {
         input.disabled = true;
-        const reply = adaptReplyToLevel(await answer(message), message);
-        addMessage(reply, 'assistant');
-        rememberExchange(message, reply);
-        input.disabled = false;
-        input.focus();
+        try {
+          const reply = adaptReplyToLevel(await answer(message), message);
+          addMessage(reply, 'assistant');
+          rememberExchange(message, reply);
+        } catch {
+          addMessage('Не получилось обработать сообщение 🍪 Попробуй написать его ещё раз.', 'assistant');
+        } finally {
+          input.disabled = false;
+          input.focus();
+        }
       }, 120);
     });
 
